@@ -99,18 +99,13 @@
 
     function afficherSeances() {
       const zone = document.getElementById('seances');
-      if (!seances.length) {
+      // Les séances annulées n'apparaissent pas ici (seulement dans « Mes réservations » pour les inscrits)
+      const visibles = seances.filter(s => !s.annulee);
+      if (!visibles.length) {
         zone.innerHTML = '<p class="vide">Aucune séance ouverte pour le moment. Les réservations de la semaine ouvrent le dimanche à 8h.</p>';
         return;
       }
-      zone.innerHTML = seances.map(s => {
-        if (s.annulee) {
-          return '<div class="carte seance annulee"><div class="quand">' +
-            '<div class="jour">' + esc(dateLongue(s.date)) + ' · ' + esc(heureFr(s.heure)) + '</div>' +
-            '<div class="details">' + esc(s.titre) + (s.lieu ? ' · ' + esc(s.lieu) : '') + '</div>' +
-            '<div class="places complet">Annulée · ' + esc(s.annulee) + '</div></div>' +
-            '<button disabled>Annulée</button></div>';
-        }
+      zone.innerHTML = visibles.map(s => {
         const complet = s.restantes <= 0;
         const ferme = !s.ouverte;
         const deja = dejaReservee(s);
