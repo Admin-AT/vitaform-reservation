@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex">
   <title>Vitaform · Espace coach</title>
   <meta name="theme-color" content="#24132f">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <header>
@@ -48,6 +48,8 @@
           <div><label for="s-duree">Durée (min)</label><input id="s-duree" type="number" min="10" max="300" value="60"></div>
           <div><label for="s-places">Places</label><input id="s-places" type="number" min="1" max="500" required></div>
         </div>
+        <label for="s-coach">Coach <span class="note">(facultatif, visible par les participants)</span></label>
+        <input id="s-coach" maxlength="40" placeholder="Ex. Julie">
         <label for="s-titre">Nom du cours</label>
         <input id="s-titre" value="Vitaform" maxlength="60">
         <label for="s-lieu">Lieu <span class="note">(facultatif)</span></label>
@@ -65,8 +67,8 @@
     </div>
   </main>
 
-  <script src="config.js?v=5"></script>
-  <script src="api.js?v=5"></script>
+  <script src="config.js?v=6"></script>
+  <script src="api.js?v=6"></script>
   <script>
     let code = sessionStorage.getItem('vitaform-code') || '';
     let tout = [];
@@ -114,7 +116,8 @@
                   '<div class="heure">' + esc(heureFr(s.heure)) + '</div>' +
                   '<div class="remplissage"><div>' + (s.annulee
                     ? '<span class="badge-annulee">Annulée · ' + esc(s.annulee) + '</span>'
-                    : '<strong>' + n + '</strong> / ' + s.places + ' inscrits') + '</div>' +
+                    : '<strong>' + n + '</strong> / ' + s.places + ' inscrits') +
+                  (s.coach ? '<span class="note"> · ' + esc(s.coach) + '</span>' : '<span class="note sans-coach"> · coach ?</span>') + '</div>' +
                   (s.annulee ? '' : '<div class="jauge ' + etat + '"><span style="width:' + taux + '%"></span></div>') +
                   '</div><div class="note">›</div></div>';
               }).join('') + '</div>').join('')
@@ -199,12 +202,13 @@
         return '<div class="carte' + (s.annulee ? ' est-annulee' : '') + '" data-seance="' + esc(s.id) + '">' +
           '<div class="entete-seance" data-basculer="' + esc(s.id) + '"><div>' +
           '<div class="jour">' + esc(dateLongue(s.date)) + ' · ' + esc(heureFr(s.heure)) + '</div>' +
-          '<div class="note">' + esc(s.titre) + (s.lieu ? ' · ' + esc(s.lieu) : '') + '</div>' +
+          '<div class="note">' + esc(s.titre) + (s.lieu ? ' · ' + esc(s.lieu) : '') + ' · ' + (s.coach ? 'avec ' + esc(s.coach) : 'coach à choisir') + '</div>' +
           (s.annulee ? '<div class="badge-annulee">Annulée · ' + esc(s.annulee) + '</div>' : '') + '</div>' +
           '<div class="compteur' + (n >= s.places ? ' complet' : '') + '">' + n + ' / ' + s.places + '</div></div>' +
           '<div class="' + (ouvert ? '' : 'cache') + '">' + inscrits +
           '<div class="outils no-print">' +
             '<button class="secondaire petit" data-ajouter="' + esc(s.id) + '">+ Ajouter quelqu\'un</button>' +
+            '<button class="secondaire petit" data-coach="' + esc(s.id) + '">' + (s.coach ? 'Changer le coach' : 'Choisir le coach') + '</button>' +
             '<button class="secondaire petit" data-places="' + esc(s.id) + '">Changer les places</button>' +
             '<button class="secondaire petit" data-copier="' + esc(s.id) + '">Copier la liste</button>' +
             (s.annulee
@@ -239,6 +243,18 @@
       zone.querySelectorAll('[data-ajouter]').forEach(b => b.onclick = async () => {
         const nom = await demander({ titre: 'Ajouter quelqu\'un', champ: { label: 'Prénom et nom' }, ok: 'Ajouter' });
         if (nom) action(null, { action: 'ajouterParticipant', seanceId: b.dataset.ajouter, nom: nom }, nom + ' ajouté(e).');
+      });
+      zone.querySelectorAll('[data-coach]').forEach(b => b.onclick = async () => {
+        const s = seances.find(x => x.id === b.dataset.coach);
+        const coach = await demander({ titre: 'Coach de la séance', texte: 'Les participants le verront sur la page d\'inscription. Laisse vide pour retirer le coach.',
+          champ: { label: 'Prénom du coach', valeur: s.coach, facultatif: true }, ok: 'Suivant' });
+        if (coach === null) return;
+        const jour = dateLongue(s.date).split(' ')[0];
+        const serie = await demander({ titre: 'Pour quelles séances ?', texte: 'Le ' + jour + ' ' + dateLongue(s.date).split(' ').slice(1).join(' ') + ' seulement, ou aussi tous les ' + jour + 's suivants à ' + heureFr(s.heure) + ' ?',
+          ok: 'Tous les ' + jour + 's', annuler: 'Celle-ci' });
+        if (serie === null) return;
+        action(null, { action: 'definirCoach', id: s.id, coach: coach, serie: serie === true },
+          coach ? 'Coach enregistré : ' + coach + '.' : 'Coach retiré.');
       });
       zone.querySelectorAll('[data-places]').forEach(b => b.onclick = async () => {
         const s = seances.find(x => x.id === b.dataset.places);
@@ -290,6 +306,7 @@
           places: document.getElementById('s-places').value,
           titre: document.getElementById('s-titre').value,
           lieu: document.getElementById('s-lieu').value,
+          coach: document.getElementById('s-coach').value,
           semaines: document.getElementById('s-semaines').value
         });
         toast(rep.creees > 1 ? rep.creees + ' séances créées.' : 'Séance créée.');

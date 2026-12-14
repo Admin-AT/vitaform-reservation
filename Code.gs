@@ -16,7 +16,7 @@ const ID_TABLEUR = '';                      // laisser vide si le script est ouv
 
 const ONGLET_SEANCES = 'Seances';
 const ONGLET_RESA = 'Reservations';
-const COLS_SEANCES = ['id', 'date', 'heure', 'duree_min', 'titre', 'lieu', 'places', 'cree_le', 'annulee'];
+const COLS_SEANCES = ['id', 'date', 'heure', 'duree_min', 'titre', 'lieu', 'places', 'cree_le', 'annulee', 'coach'];
 const COLS_RESA = ['id', 'seance_id', 'nom', 'telephone', 'code_annulation', 'cree_le'];
 
 function doGet(e) {
@@ -48,6 +48,7 @@ function traiter_(d) {
       case 'supprimerSeance': verifierAdmin_(d); return ecriture_(() => supprimerSeance_(d));
       case 'ajouterParticipant': verifierAdmin_(d); return ecriture_(() => reserver_(d, true));
       case 'annulerSeance': verifierAdmin_(d); return ecriture_(() => annulerSeance_(d));
+      case 'definirCoach': verifierAdmin_(d); return ecriture_(() => definirCoach_(d));
       case 'retirerParticipant': verifierAdmin_(d); return ecriture_(() => retirerParticipant_(d));
       default: return { ok: false, erreur: 'Action inconnue.' };
     }
@@ -223,7 +224,8 @@ function seancesPubliques_() {
         restantes: Math.max(0, (Number(x.s.places) || 0) - x.inscrits.length),
         ouverte: ouv <= maintenant,
         ouverture: ouv,
-        annulee: x.s.annulee || ''
+        annulee: x.s.annulee || '',
+        coach: x.s.coach || ''
       };
     });
 }
@@ -231,7 +233,7 @@ function seancesPubliques_() {
 function seancesAdmin_(passees) {
   return seancesAvecInscrits_(!!passees).map(x => ({
     id: x.s.id, date: x.s.date, heure: x.s.heure, duree: Number(x.s.duree_min) || 0,
-    titre: x.s.titre, lieu: x.s.lieu, places: Number(x.s.places) || 0, annulee: x.s.annulee || '',
+    titre: x.s.titre, lieu: x.s.lieu, places: Number(x.s.places) || 0, annulee: x.s.annulee || '', coach: x.s.coach || '',
     inscrits: x.inscrits.map(r => ({ id: r.id, nom: r.nom, telephone: r.telephone, cree_le: r.cree_le }))
   }));
 }
@@ -250,7 +252,8 @@ function creerSeance_(d) {
       titre: nettoyer_(d.titre, 60) || 'Vitaform',
       lieu: nettoyer_(d.lieu, 80),
       places: Math.max(1, parseInt(d.places, 10) || PLACES_PAR_DEFAUT),
-      cree_le: maintenant_()
+      cree_le: maintenant_(),
+      coach: nettoyer_(d.coach, 40)
     });
   }
   ajouter_(ONGLET_SEANCES, COLS_SEANCES, lignes);
@@ -287,6 +290,20 @@ function annulerSeance_(d) {
   onglet_(ONGLET_SEANCES, COLS_SEANCES).getRange(s._ligne, COLS_SEANCES.indexOf('annulee') + 1)
     .setNumberFormat('@').setValue(motif);
   return { ok: true };
+}
+
+// Coach de la séance. serie = true : aussi toutes les séances suivantes du même jour et de la même heure
+function definirCoach_(d) {
+  const s = trouverSeance_(d.id);
+  const coach = nettoyer_(d.coach, 40);
+  const jour = new Date(s.date + 'T12:00:00Z').getUTCDay();
+  const cibles = d.serie
+    ? lire_(ONGLET_SEANCES, COLS_SEANCES).filter(x => x.heure === s.heure && x.date >= s.date && new Date(x.date + 'T12:00:00Z').getUTCDay() === jour)
+    : [s];
+  const feuille = onglet_(ONGLET_SEANCES, COLS_SEANCES);
+  const col = COLS_SEANCES.indexOf('coach') + 1;
+  cibles.forEach(x => feuille.getRange(x._ligne, col).setNumberFormat('@').setValue(coach));
+  return { ok: true, modifiees: cibles.length };
 }
 
 function supprimerSeance_(d) {
@@ -354,7 +371,7 @@ function mesReservations_(codes) {
       if (!s) return null;
       const debut = debutSeance_(s);
       const annulable = ANNULATION_AUTORISEE && debut > dansHeures_(ANNULATION_HEURES_AVANT);
-      return { code: r.code_annulation, nom: r.nom, date: s.date, heure: s.heure, titre: s.titre, lieu: s.lieu, annulable, passee: debut < dansHeures_(0), annulee: s.annulee || '' };
+      return { code: r.code_annulation, nom: r.nom, date: s.date, heure: s.heure, titre: s.titre, lieu: s.lieu, annulable, passee: debut < dansHeures_(0), annulee: s.annulee || '', coach: s.coach || '' };
     })
     .filter(Boolean)
     .sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure));

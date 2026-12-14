@@ -86,7 +86,7 @@ function glisserPourFermer(voile, surFermeture) {
 }
 
 // Fenêtre maison pour confirmer ou saisir (remplace les fenêtres grises du navigateur)
-// demander({ titre, texte, champ: { label, valeur, type }, ok, danger }) → valeur saisie, true, ou null si annulé
+// demander({ titre, texte, champ: { label, valeur, type }, ok, annuler, danger }) → valeur saisie, true, false (bouton « annuler » personnalisé) ou null si fermé
 function demander(o) {
   return new Promise(resolve => {
     const voile = document.createElement('div');
@@ -98,8 +98,8 @@ function demander(o) {
         (o.texte ? '<p class="note">' + esc(o.texte) + '</p>' : '') +
         (o.champ ? '<label>' + esc(o.champ.label || '') + '</label><input ' +
           'type="' + (o.champ.type || 'text') + '" value="' + esc(o.champ.valeur == null ? '' : o.champ.valeur) + '"' +
-          (o.champ.type === 'number' ? ' inputmode="numeric" min="1"' : '') + ' required>' : '') +
-        '<div class="actions"><button type="button" class="secondaire">Retour</button>' +
+          (o.champ.type === 'number' ? ' inputmode="numeric" min="1"' : '') + (o.champ.facultatif ? '' : ' required') + '>' : '') +
+        '<div class="actions"><button type="button" class="secondaire">' + esc(o.annuler || 'Retour') + '</button>' +
         '<button type="submit"' + (o.danger ? ' class="rouge"' : '') + '>' + esc(o.ok || 'Valider') + '</button></div>' +
       '</form>';
     document.body.appendChild(voile);
@@ -111,7 +111,8 @@ function demander(o) {
       resolve(v);
     };
     glisserPourFermer(voile, () => finir(null));
-    voile.querySelector('button.secondaire').onclick = () => finir(null);
+    // Avec un libellé « annuler » personnalisé, ce bouton est une vraie réponse (false) ; sinon il annule (null)
+    voile.querySelector('button.secondaire').onclick = () => finir(o.annuler ? false : null);
     voile.querySelector('form').onsubmit = e => {
       e.preventDefault();
       const champ = voile.querySelector('input');

@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Vitaform">
   <link rel="preconnect" href="https://script.google.com">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <header>
@@ -58,8 +58,8 @@
     </form>
   </div>
 
-  <script src="config.js?v=5"></script>
-  <script src="api.js?v=5"></script>
+  <script src="config.js?v=6"></script>
+  <script src="api.js?v=6"></script>
   <script>
     const CLE = 'vitaform-reservations';
     let seances = [];
@@ -114,7 +114,7 @@
         const texte = ferme ? 'Réservation dès ' + ouv
           : complet ? 'Complet · ' + s.places + ' / ' + s.places + ' inscrits'
           : (s.places - s.restantes) + ' / ' + s.places + ' inscrits · ' + s.restantes + (s.restantes > 1 ? ' places restantes' : ' place restante');
-        const fin = s.duree ? ' · ' + s.duree + ' min' : '';
+        const fin = (s.duree ? ' · ' + s.duree + ' min' : '') + (s.coach ? ' · avec ' + esc(s.coach) : '');
         return '<div class="carte seance">' +
           '<div class="quand"><div class="jour">' + esc(dateLongue(s.date)) + ' · ' + esc(heureFr(s.heure)) + '</div>' +
           '<div class="details">' + esc(s.titre) + fin + (s.lieu ? ' · ' + esc(s.lieu) : '') + '</div>' +
@@ -129,7 +129,7 @@
     function ouvrir(id) {
       seanceChoisie = seances.find(s => s.id === id);
       document.getElementById('resa-seance').textContent =
-        dateLongue(seanceChoisie.date) + ' à ' + heureFr(seanceChoisie.heure) + ' · ' + seanceChoisie.titre;
+        dateLongue(seanceChoisie.date) + ' à ' + heureFr(seanceChoisie.heure) + ' · ' + seanceChoisie.titre + (seanceChoisie.coach ? ' avec ' + seanceChoisie.coach : '');
       document.getElementById('nom').value = localStorage.getItem('vitaform-nom') || '';
       document.getElementById('telephone').value = localStorage.getItem('vitaform-tel') || '';
       // Les autres séances ouvertes qu'on peut cocher en plus
@@ -199,7 +199,7 @@
       document.getElementById('mes-resas').innerHTML = actives.map(r =>
         '<div class="carte seance"><div class="quand">' +
         '<div class="jour">' + esc(dateLongue(r.date)) + ' · ' + esc(heureFr(r.heure)) + '</div>' +
-        '<div class="details">' + esc(r.titre) + ' · ' + esc(r.nom) + '</div>' +
+        '<div class="details">' + esc(r.titre) + (r.coach ? ' avec ' + esc(r.coach) : '') + ' · ' + esc(r.nom) + '</div>' +
         (r.annulee ? '<div class="places complet">Séance annulée · ' + esc(r.annulee) + '</div>' : '') + '</div>' +
         (r.annulee ? '' : r.annulable
           ? '<button class="danger" data-code="' + esc(r.code) + '">Annuler</button>'
