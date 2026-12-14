@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Vitaform · Réserver ma place</title>
+  <meta name="theme-color" content="#141b3a">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
-    <h1>Vitaform</h1>
-    <p>Réserve ta place pour la prochaine séance</p>
+    <h1>vitaform <em>séances</em></h1>
+    <p>Choisis ton créneau et réserve ta place en quelques secondes.</p>
   </header>
 
   <main>
@@ -27,9 +28,9 @@
       <h3>Réserver ma place</h3>
       <p class="note" id="resa-seance"></p>
       <label for="nom">Prénom et nom</label>
-      <input id="nom" name="nom" autocomplete="name" required minlength="2" maxlength="60">
+      <input id="nom" name="nom" placeholder="Ex. Julie Martin" autocomplete="name" required minlength="2" maxlength="60">
       <label for="telephone">Téléphone <span class="note">(facultatif, pour être prévenu)</span></label>
-      <input id="telephone" name="telephone" type="tel" autocomplete="tel" maxlength="20">
+      <input id="telephone" name="telephone" type="tel" placeholder="06 12 34 56 78" autocomplete="tel" maxlength="20">
       <div class="actions">
         <button type="button" class="secondaire" id="fermer">Retour</button>
         <button type="submit" id="valider">Je réserve</button>

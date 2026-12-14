@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Vitaform · Espace coach</title>
+  <meta name="theme-color" content="#141b3a">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
-    <h1>Vitaform</h1>
-    <p>Espace coach</p>
+    <h1>vitaform <em>coach</em></h1>
+    <p>Les séances, les inscrits, tout au même endroit.</p>
   </header>
 
   <main>
@@ -25,7 +26,7 @@
       <div class="barre no-print">
         <h2>Séances</h2>
         <div class="outils" style="margin:0">
-          <label style="margin:0;font-weight:400"><input type="checkbox" id="voir-passees" style="width:auto"> voir les séances passées</label>
+          <label class="case"><input type="checkbox" id="voir-passees"> séances passées</label>
           <button class="secondaire petit" id="rafraichir">Actualiser</button>
           <button class="secondaire petit" id="deconnexion">Quitter</button>
         </div>
@@ -99,7 +100,7 @@
           : '<p class="note">Personne d\'inscrit pour l\'instant.</p>';
         return '<div class="carte" data-seance="' + esc(s.id) + '">' +
           '<div class="entete-seance" data-basculer="' + esc(s.id) + '"><div>' +
-          '<div class="jour" style="font-weight:600;text-transform:capitalize">' + esc(dateLongue(s.date)) + ' · ' + esc(heureFr(s.heure)) + '</div>' +
+          '<div class="jour">' + esc(dateLongue(s.date)) + ' · ' + esc(heureFr(s.heure)) + '</div>' +
           '<div class="note">' + esc(s.titre) + (s.lieu ? ' · ' + esc(s.lieu) : '') + '</div></div>' +
           '<div class="compteur' + (n >= s.places ? ' complet' : '') + '">' + n + ' / ' + s.places + '</div></div>' +
           '<div class="' + (ouvert ? '' : 'cache') + '">' + inscrits +
