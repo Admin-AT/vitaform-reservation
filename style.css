@@ -185,3 +185,46 @@ select option { background: var(--nuit); }
   header, .outils, .no-print, button { display: none !important; }
   .carte { break-inside: avoid; border-color: #ccc; }
 }
+
+/* Séance annulée, déjà réservée, cases à cocher */
+.seance.annulee { opacity: .55; }
+.seance.annulee .jour { text-decoration: line-through; }
+.inscrit { color: var(--vert); font-weight: 500; font-size: .9rem; white-space: nowrap; }
+.case.choix {
+  margin: 0 0 8px; padding: 12px 14px; gap: 10px;
+  border: 1px solid var(--bord); border-radius: 12px;
+  background: rgba(25, 10, 35, .25); color: #fff; font-size: .95rem; cursor: pointer;
+}
+.case.choix input { width: 18px; height: 18px; accent-color: var(--lavande); }
+
+/* Astuce écran d'accueil */
+.astuce { display: flex; align-items: center; gap: 12px; position: relative; padding-right: 40px; }
+.astuce > div { flex: 1; }
+.fermer-astuce {
+  position: absolute; top: 6px; right: 6px;
+  background: transparent; color: var(--doux); padding: 4px 10px; font-size: 1.2rem; line-height: 1;
+}
+.fermer-astuce:hover { background: transparent; color: #fff; }
+
+/* Espace coach : onglets et vue semaine */
+.onglets { display: flex; gap: 6px; background: var(--verre); border: 1px solid var(--bord); border-radius: 999px; padding: 4px; margin: 6px 0 14px; }
+.onglets button { flex: 1; background: transparent; color: var(--doux); padding: 8px 12px; }
+.onglets button.actif { background: #fff; color: var(--nuit); }
+.semaine-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.semaine-nav .titre { font-family: "Instrument Serif", Georgia, serif; font-size: 1.45rem; text-align: center; flex: 1; }
+.semaine-nav button { padding: 8px 14px; }
+.jour-semaine { margin-bottom: 14px; }
+.jour-semaine .nom-jour { font-size: .78rem; text-transform: uppercase; letter-spacing: .1em; color: var(--tres-doux); margin-bottom: 6px; }
+.case-seance { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.case-seance .heure { font-family: "Instrument Serif", Georgia, serif; font-size: 1.5rem; min-width: 64px; }
+.case-seance .remplissage { flex: 1; }
+.jauge { height: 6px; background: rgba(255, 255, 255, .12); border-radius: 99px; overflow: hidden; margin-top: 6px; }
+.jauge span { display: block; height: 100%; background: var(--vert); border-radius: 99px; }
+.jauge.peu span { background: var(--orange); }
+.jauge.plein span { background: var(--rouge); }
+.badge-annulee { color: var(--rouge); font-size: .8rem; font-weight: 500; }
+.resume-semaine { display: flex; gap: 10px; margin-bottom: 14px; }
+.resume-semaine .carte { flex: 1; text-align: center; margin: 0; padding: 12px; }
+.resume-semaine .chiffre { font-family: "Instrument Serif", Georgia, serif; font-size: 1.9rem; line-height: 1.1; }
+.carte.surlignee { border-color: rgba(255, 255, 255, .6); }
+.carte.est-annulee .jour { text-decoration: line-through; opacity: .7; }

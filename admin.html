@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex">
   <title>Vitaform · Espace coach</title>
   <meta name="theme-color" content="#24132f">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <header>
@@ -31,7 +31,12 @@
           <button class="secondaire petit" id="deconnexion">Quitter</button>
         </div>
       </div>
-      <div id="seances"></div>
+      <div class="onglets no-print">
+        <button type="button" id="onglet-semaine" class="actif">Semaine</button>
+        <button type="button" id="onglet-liste">Toutes les séances</button>
+      </div>
+      <div id="vue-semaine"></div>
+      <div id="seances" class="cache"></div>
 
       <h2 class="no-print">Ajouter une séance</h2>
       <form class="carte no-print" id="form-seance">
@@ -60,18 +65,99 @@
     </div>
   </main>
 
-  <script src="config.js?v=3"></script>
-  <script src="api.js?v=3"></script>
+  <script src="config.js?v=4"></script>
+  <script src="api.js?v=4"></script>
   <script>
     let code = sessionStorage.getItem('vitaform-code') || '';
-    let seances = [];
+    let tout = [];
     const ouvertes = new Set();
+    let vue = 'semaine';
+    let decalage = 0; // 0 = cette semaine, 1 = la suivante, -1 = la précédente
+
+    const isoLocal = d => d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    function lundi(dec) {
+      const d = new Date(); d.setHours(12, 0, 0, 0);
+      d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + dec * 7);
+      return d;
+    }
+
+    function afficherSemaine() {
+      const zone = document.getElementById('vue-semaine');
+      const debut = lundi(decalage);
+      const fin = new Date(debut); fin.setDate(fin.getDate() + 6);
+      const a = isoLocal(debut), b = isoLocal(fin);
+      const liste = tout.filter(s => s.date >= a && s.date <= b);
+      const actives = liste.filter(s => !s.annulee);
+      const inscrits = actives.reduce((t, s) => t + s.inscrits.length, 0);
+      const places = actives.reduce((t, s) => t + s.places, 0);
+      const titre = decalage === 0 ? 'Cette semaine' : decalage === 1 ? 'Semaine prochaine'
+        : 'Semaine du ' + debut.getDate() + ' ' + MOIS[debut.getMonth()];
+      const jours = {};
+      liste.forEach(s => (jours[s.date] = jours[s.date] || []).push(s));
+      zone.innerHTML =
+        '<div class="semaine-nav"><button class="secondaire" id="sem-prec" aria-label="Semaine précédente">‹</button>' +
+        '<div class="titre">' + titre + '<div class="note">du ' + debut.getDate() + ' ' + MOIS[debut.getMonth()] + ' au ' + fin.getDate() + ' ' + MOIS[fin.getMonth()] + '</div></div>' +
+        '<button class="secondaire" id="sem-suiv" aria-label="Semaine suivante">›</button></div>' +
+        (liste.length
+          ? '<div class="resume-semaine">' +
+              '<div class="carte"><div class="chiffre">' + actives.length + '</div><div class="note">séances</div></div>' +
+              '<div class="carte"><div class="chiffre">' + inscrits + '</div><div class="note">inscriptions</div></div>' +
+              '<div class="carte"><div class="chiffre">' + (places ? Math.round(inscrits * 100 / places) : 0) + ' %</div><div class="note">remplissage</div></div>' +
+            '</div>' +
+            Object.keys(jours).sort().map(j =>
+              '<div class="jour-semaine"><div class="nom-jour">' + esc(dateLongue(j)) + '</div>' +
+              jours[j].map(s => {
+                const n = s.inscrits.length;
+                const taux = s.places ? Math.min(100, Math.round(n * 100 / s.places)) : 0;
+                const etat = n >= s.places ? 'plein' : taux >= 80 ? 'peu' : '';
+                return '<div class="carte case-seance" data-voir="' + esc(s.id) + '">' +
+                  '<div class="heure">' + esc(heureFr(s.heure)) + '</div>' +
+                  '<div class="remplissage"><div>' + (s.annulee
+                    ? '<span class="badge-annulee">Annulée · ' + esc(s.annulee) + '</span>'
+                    : '<strong>' + n + '</strong> / ' + s.places + ' inscrits') + '</div>' +
+                  (s.annulee ? '' : '<div class="jauge ' + etat + '"><span style="width:' + taux + '%"></span></div>') +
+                  '</div><div class="note">›</div></div>';
+              }).join('') + '</div>').join('')
+          : '<p class="vide">Aucune séance cette semaine.</p>');
+      document.getElementById('sem-prec').onclick = () => changerSemaine(-1);
+      document.getElementById('sem-suiv').onclick = () => changerSemaine(1);
+      zone.querySelectorAll('[data-voir]').forEach(el => el.onclick = () => voirSeance(el.dataset.voir));
+    }
+
+    function changerSemaine(sens) {
+      decalage += sens;
+      afficherSemaine();
+    }
+
+    function voirSeance(id) {
+      ouvertes.add(id);
+      const s = tout.find(x => x.id === id);
+      if (s && s.date < isoLocal(new Date())) document.getElementById('voir-passees').checked = true;
+      choisirVue('liste');
+      const el = document.querySelector('[data-seance="' + id + '"]');
+      if (el) {
+        el.classList.add('surlignee');
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setTimeout(() => el.classList.remove('surlignee'), 1800);
+      }
+    }
+
+    function choisirVue(v) {
+      vue = v;
+      document.getElementById('onglet-semaine').classList.toggle('actif', v === 'semaine');
+      document.getElementById('onglet-liste').classList.toggle('actif', v === 'liste');
+      document.getElementById('vue-semaine').classList.toggle('cache', v !== 'semaine');
+      document.getElementById('seances').classList.toggle('cache', v !== 'liste');
+      afficher();
+    }
+    document.getElementById('onglet-semaine').onclick = () => choisirVue('semaine');
+    document.getElementById('onglet-liste').onclick = () => choisirVue('liste');
 
     async function charger() {
       const zone = document.getElementById('seances');
       try {
-        const rep = await api({ action: 'admin', code, passees: document.getElementById('voir-passees').checked });
-        seances = rep.seances;
+        const rep = await api({ action: 'admin', code, passees: true });
+        tout = rep.seances;
         document.getElementById('form-code').classList.add('cache');
         document.getElementById('espace').classList.remove('cache');
         const places = document.getElementById('s-places');
@@ -88,7 +174,13 @@
     }
 
     function afficher() {
+      afficherSemaine();
       const zone = document.getElementById('seances');
+      // Liste : séances à venir (et celles commencées il y a moins de 3 h), sauf si on coche « séances passées »
+      const ilYa3h = new Date(Date.now() - 3 * 3600000);
+      const limite = isoLocal(ilYa3h) + ' ' + ('0' + ilYa3h.getHours()).slice(-2) + ':' + ('0' + ilYa3h.getMinutes()).slice(-2);
+      const voirPassees = document.getElementById('voir-passees').checked;
+      const seances = voirPassees ? tout : tout.filter(s => s.date + ' ' + s.heure >= limite);
       if (!seances.length) { zone.innerHTML = '<p class="vide">Aucune séance. Ajoute-en une juste en dessous.</p>'; return; }
       zone.innerHTML = seances.map(s => {
         const n = s.inscrits.length;
@@ -98,17 +190,21 @@
               '<li><span>' + (i + 1) + '. ' + esc(r.nom) + (r.telephone ? '<span class="tel">' + esc(r.telephone) + '</span>' : '') + '</span>' +
               '<button class="danger petit" data-retirer="' + esc(r.id) + '" data-nom="' + esc(r.nom) + '">Retirer</button></li>').join('') + '</ul>'
           : '<p class="note">Personne d\'inscrit pour l\'instant.</p>';
-        return '<div class="carte" data-seance="' + esc(s.id) + '">' +
+        return '<div class="carte' + (s.annulee ? ' est-annulee' : '') + '" data-seance="' + esc(s.id) + '">' +
           '<div class="entete-seance" data-basculer="' + esc(s.id) + '"><div>' +
           '<div class="jour">' + esc(dateLongue(s.date)) + ' · ' + esc(heureFr(s.heure)) + '</div>' +
-          '<div class="note">' + esc(s.titre) + (s.lieu ? ' · ' + esc(s.lieu) : '') + '</div></div>' +
+          '<div class="note">' + esc(s.titre) + (s.lieu ? ' · ' + esc(s.lieu) : '') + '</div>' +
+          (s.annulee ? '<div class="badge-annulee">Annulée · ' + esc(s.annulee) + '</div>' : '') + '</div>' +
           '<div class="compteur' + (n >= s.places ? ' complet' : '') + '">' + n + ' / ' + s.places + '</div></div>' +
           '<div class="' + (ouvert ? '' : 'cache') + '">' + inscrits +
           '<div class="outils no-print">' +
             '<button class="secondaire petit" data-ajouter="' + esc(s.id) + '">+ Ajouter quelqu\'un</button>' +
             '<button class="secondaire petit" data-places="' + esc(s.id) + '">Changer les places</button>' +
             '<button class="secondaire petit" data-copier="' + esc(s.id) + '">Copier la liste</button>' +
-            '<button class="danger petit" data-supprimer="' + esc(s.id) + '">Supprimer la séance</button>' +
+            (s.annulee
+              ? '<button class="secondaire petit" data-retablir="' + esc(s.id) + '">Rétablir la séance</button>'
+              : '<button class="danger petit" data-annuler="' + esc(s.id) + '">Annuler la séance</button>') +
+            '<button class="danger petit" data-supprimer="' + esc(s.id) + '">Supprimer</button>' +
           '</div></div></div>';
       }).join('');
 
@@ -119,8 +215,14 @@
       });
       zone.querySelectorAll('[data-retirer]').forEach(b => b.onclick = () =>
         action('Retirer ' + b.dataset.nom + ' de la séance ?', { action: 'retirerParticipant', reservationId: b.dataset.retirer }, b.dataset.nom + ' retiré(e).'));
+      zone.querySelectorAll('[data-annuler]').forEach(b => b.onclick = () => {
+        const motif = prompt('Pourquoi la séance est annulée ? (les participants verront ce motif)', 'Jour férié');
+        if (motif !== null) action(null, { action: 'annulerSeance', id: b.dataset.annuler, motif: motif.trim() || 'Séance annulée' }, 'Séance annulée. Les inscrits restent notés.');
+      });
+      zone.querySelectorAll('[data-retablir]').forEach(b => b.onclick = () =>
+        action('Rétablir cette séance ? Les réservations seront de nouveau possibles.', { action: 'annulerSeance', id: b.dataset.retablir, retablir: true }, 'Séance rétablie.'));
       zone.querySelectorAll('[data-supprimer]').forEach(b => b.onclick = () =>
-        action('Supprimer cette séance et toutes ses réservations ?', { action: 'supprimerSeance', id: b.dataset.supprimer }, 'Séance supprimée.'));
+        action('Supprimer définitivement cette séance et toutes ses réservations ? (Pour un jour férié, utilise plutôt « Annuler la séance ».)', { action: 'supprimerSeance', id: b.dataset.supprimer }, 'Séance supprimée.'));
       zone.querySelectorAll('[data-ajouter]').forEach(b => b.onclick = () => {
         const nom = prompt('Prénom et nom de la personne à inscrire :');
         if (nom && nom.trim()) action(null, { action: 'ajouterParticipant', seanceId: b.dataset.ajouter, nom: nom.trim() }, nom.trim() + ' ajouté(e).');
@@ -159,7 +261,7 @@
       location.reload();
     };
     document.getElementById('rafraichir').onclick = charger;
-    document.getElementById('voir-passees').onchange = charger;
+    document.getElementById('voir-passees').onchange = afficher;
 
     document.getElementById('form-seance').onsubmit = async e => {
       e.preventDefault();

@@ -16,7 +16,7 @@ const ID_TABLEUR = '';                      // laisser vide si le script est ouv
 
 const ONGLET_SEANCES = 'Seances';
 const ONGLET_RESA = 'Reservations';
-const COLS_SEANCES = ['id', 'date', 'heure', 'duree_min', 'titre', 'lieu', 'places', 'cree_le'];
+const COLS_SEANCES = ['id', 'date', 'heure', 'duree_min', 'titre', 'lieu', 'places', 'cree_le', 'annulee'];
 const COLS_RESA = ['id', 'seance_id', 'nom', 'telephone', 'code_annulation', 'cree_le'];
 
 function doGet(e) {
@@ -36,17 +36,19 @@ function repondre_(obj) {
 function traiter_(d) {
   try {
     switch (d.action) {
-      case 'seances': return { ok: true, seances: seancesPubliques_(), config: configPublique_() };
-      case 'reserver': return avecVerrou_(() => reserver_(d));
-      case 'annuler': return avecVerrou_(() => annulerParParticipant_(d));
+      case 'seances': return seancesEnCache_(d.codes);
+      case 'reserver': return ecriture_(() => reserver_(d));
+      case 'reserverPlusieurs': return ecriture_(() => reserverPlusieurs_(d));
+      case 'annuler': return ecriture_(() => annulerParParticipant_(d));
       case 'mesReservations': return { ok: true, reservations: mesReservations_(d.codes || []) };
       // Actions du coach
       case 'admin': verifierAdmin_(d); return { ok: true, seances: seancesAdmin_(d.passees), config: configPublique_() };
-      case 'creerSeance': verifierAdmin_(d); return avecVerrou_(() => creerSeance_(d));
-      case 'modifierSeance': verifierAdmin_(d); return avecVerrou_(() => modifierSeance_(d));
-      case 'supprimerSeance': verifierAdmin_(d); return avecVerrou_(() => supprimerSeance_(d));
-      case 'ajouterParticipant': verifierAdmin_(d); return avecVerrou_(() => reserver_(d, true));
-      case 'retirerParticipant': verifierAdmin_(d); return avecVerrou_(() => retirerParticipant_(d));
+      case 'creerSeance': verifierAdmin_(d); return ecriture_(() => creerSeance_(d));
+      case 'modifierSeance': verifierAdmin_(d); return ecriture_(() => modifierSeance_(d));
+      case 'supprimerSeance': verifierAdmin_(d); return ecriture_(() => supprimerSeance_(d));
+      case 'ajouterParticipant': verifierAdmin_(d); return ecriture_(() => reserver_(d, true));
+      case 'annulerSeance': verifierAdmin_(d); return ecriture_(() => annulerSeance_(d));
+      case 'retirerParticipant': verifierAdmin_(d); return ecriture_(() => retirerParticipant_(d));
       default: return { ok: false, erreur: 'Action inconnue.' };
     }
   } catch (err) {
@@ -58,6 +60,29 @@ function avecVerrou_(fn) {
   const verrou = LockService.getScriptLock();
   verrou.waitLock(20000);
   try { return fn(); } finally { verrou.releaseLock(); }
+}
+
+// Toute modification vide le cache de la page publique
+function ecriture_(fn) {
+  const rep = avecVerrou_(fn);
+  try { CacheService.getScriptCache().remove('publiques'); } catch (e) {}
+  return rep;
+}
+
+// La liste publique est gardée 60 s en mémoire chez Google : la page répond sans relire le tableur
+function seancesEnCache_(codes) {
+  const cache = CacheService.getScriptCache();
+  let seances = null;
+  const garde = cache.get('publiques');
+  if (garde) { try { seances = JSON.parse(garde); } catch (e) {} }
+  if (!seances) {
+    seances = seancesPubliques_();
+    try { cache.put('publiques', JSON.stringify(seances), 60); } catch (e) {}
+  }
+  const rep = { ok: true, seances: seances, config: configPublique_() };
+  // Les réservations du téléphone arrivent dans la même réponse (un seul aller-retour)
+  if (Array.isArray(codes) && codes.length) rep.reservations = mesReservations_(codes);
+  return rep;
 }
 
 function verifierAdmin_(d) {
@@ -90,6 +115,12 @@ function onglet_(nom, colonnes) {
     // Tout en texte brut pour que Google Sheets ne transforme pas les dates et heures
     feuille.getRange(1, 1, feuille.getMaxRows(), colonnes.length).setNumberFormat('@');
   }
+  // Ajoute les colonnes nouvelles à un tableur déjà en place
+  const entete = feuille.getRange(1, 1, 1, colonnes.length).getValues()[0];
+  if (entete[colonnes.length - 1] !== colonnes[colonnes.length - 1]) {
+    feuille.getRange(1, 1, 1, colonnes.length).setValues([colonnes]).setFontWeight('bold');
+    feuille.getRange(1, 1, feuille.getMaxRows(), colonnes.length).setNumberFormat('@');
+  }
   FEUILLES_[nom] = feuille;
   return feuille;
 }
@@ -113,7 +144,7 @@ function texte_(v, colonne) {
     if (colonne === 'date') return Utilities.formatDate(v, FUSEAU, 'yyyy-MM-dd');
     return Utilities.formatDate(v, FUSEAU, 'yyyy-MM-dd HH:mm');
   }
-  return String(v);
+  return v == null ? '' : String(v);
 }
 
 function ajouter_(nom, colonnes, objets) {
@@ -191,7 +222,8 @@ function seancesPubliques_() {
         titre: x.s.titre, lieu: x.s.lieu, places: Number(x.s.places) || 0,
         restantes: Math.max(0, (Number(x.s.places) || 0) - x.inscrits.length),
         ouverte: ouv <= maintenant,
-        ouverture: ouv
+        ouverture: ouv,
+        annulee: x.s.annulee || ''
       };
     });
 }
@@ -199,7 +231,7 @@ function seancesPubliques_() {
 function seancesAdmin_(passees) {
   return seancesAvecInscrits_(!!passees).map(x => ({
     id: x.s.id, date: x.s.date, heure: x.s.heure, duree: Number(x.s.duree_min) || 0,
-    titre: x.s.titre, lieu: x.s.lieu, places: Number(x.s.places) || 0,
+    titre: x.s.titre, lieu: x.s.lieu, places: Number(x.s.places) || 0, annulee: x.s.annulee || '',
     inscrits: x.inscrits.map(r => ({ id: r.id, nom: r.nom, telephone: r.telephone, cree_le: r.cree_le }))
   }));
 }
@@ -248,6 +280,15 @@ function modifierSeance_(d) {
   return { ok: true };
 }
 
+// Annuler une séance (férié, vacances) sans rien effacer : les inscrits restent notés. Motif vide = rétablir.
+function annulerSeance_(d) {
+  const s = trouverSeance_(d.id);
+  const motif = d.retablir ? '' : (nettoyer_(d.motif, 80) || 'Séance annulée');
+  onglet_(ONGLET_SEANCES, COLS_SEANCES).getRange(s._ligne, COLS_SEANCES.indexOf('annulee') + 1)
+    .setNumberFormat('@').setValue(motif);
+  return { ok: true };
+}
+
 function supprimerSeance_(d) {
   const s = trouverSeance_(d.id);
   const feuilleR = onglet_(ONGLET_RESA, COLS_RESA);
@@ -267,6 +308,7 @@ function reserver_(d, parCoach) {
   const s = trouverSeance_(d.seanceId);
   const nom = nettoyer_(d.nom, 60);
   if (nom.length < 2) throw new Error('Indique ton prénom et ton nom.');
+  if (s.annulee) throw new Error('Cette séance est annulée (' + s.annulee + ').');
   if (!parCoach && debutSeance_(s) <= dansHeures_(0)) throw new Error('Cette séance a déjà commencé.');
   if (!parCoach && ouverture_(s) > dansHeures_(0)) {
     throw new Error('Les réservations pour cette séance ouvrent le dimanche à ' + OUVERTURE_DIMANCHE_HEURE + 'h.');
@@ -286,6 +328,21 @@ function reserver_(d, parCoach) {
   return { ok: true, code: resa.code_annulation, reservation: { id: resa.id, nom: nom } };
 }
 
+// Plusieurs séances d'un coup : chaque séance a sa réponse, une séance complète n'empêche pas les autres
+function reserverPlusieurs_(d) {
+  const ids = (Array.isArray(d.seanceIds) ? d.seanceIds : []).map(String).slice(0, 10);
+  if (!ids.length) throw new Error('Choisis au moins une séance.');
+  const resultats = ids.map(id => {
+    try {
+      const r = reserver_({ seanceId: id, nom: d.nom, telephone: d.telephone });
+      return { seanceId: id, ok: true, code: r.code };
+    } catch (err) {
+      return { seanceId: id, ok: false, erreur: err.message || String(err) };
+    }
+  });
+  return { ok: true, resultats: resultats };
+}
+
 function mesReservations_(codes) {
   const liste = (Array.isArray(codes) ? codes : []).map(String).slice(0, 50);
   if (!liste.length) return [];
@@ -297,7 +354,7 @@ function mesReservations_(codes) {
       if (!s) return null;
       const debut = debutSeance_(s);
       const annulable = ANNULATION_AUTORISEE && debut > dansHeures_(ANNULATION_HEURES_AVANT);
-      return { code: r.code_annulation, nom: r.nom, date: s.date, heure: s.heure, titre: s.titre, lieu: s.lieu, annulable, passee: debut < dansHeures_(0) };
+      return { code: r.code_annulation, nom: r.nom, date: s.date, heure: s.heure, titre: s.titre, lieu: s.lieu, annulable, passee: debut < dansHeures_(0), annulee: s.annulee || '' };
     })
     .filter(Boolean)
     .sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure));
