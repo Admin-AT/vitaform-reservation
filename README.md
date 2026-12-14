@@ -15,9 +15,10 @@ Dans `Code.gs`, en haut du fichier :
 | Réglage | Par défaut | Rôle |
 |---|---|---|
 | `CODE_ADMIN` | `CHANGE-MOI` | code pour ouvrir l'espace coach (à changer, sinon l'admin refuse de s'ouvrir) |
-| `PLACES_PAR_DEFAUT` | 12 | places proposées quand on crée une séance (modifiable séance par séance) |
+| `PLACES_PAR_DEFAUT` | 25 | places proposées quand on crée une séance (modifiable séance par séance) |
 | `ANNULATION_AUTORISEE` | `true` | les participants peuvent annuler eux-mêmes |
 | `ANNULATION_HEURES_AVANT` | 2 | jusqu'à 2 h avant la séance |
+| `OUVERTURE_DIMANCHE_HEURE` | 8 | les réservations d'une semaine ouvrent le dimanche d'avant à 8h (-1 pour toujours ouvert) |
 
 ## Installation (une seule fois, 10 minutes)
 

@@ -5,10 +5,12 @@
  * RÉGLAGES : modifie seulement les lignes ci-dessous.
  */
 const CODE_ADMIN = 'CHANGE-MOI';            // code du coach pour ouvrir la page admin : remplace CHANGE-MOI par ton code
-const PLACES_PAR_DEFAUT = 12;               // places proposées par défaut quand on crée une séance
+const PLACES_PAR_DEFAUT = 25;               // places proposées par défaut quand on crée une séance
 const ANNULATION_AUTORISEE = true;          // les participants peuvent-ils annuler eux-mêmes ?
 const ANNULATION_HEURES_AVANT = 2;          // jusqu'à combien d'heures avant la séance
+const OUVERTURE_DIMANCHE_HEURE = 8;         // les réservations d'une semaine ouvrent le dimanche d'avant à 8h (mettre -1 pour réserver quand on veut)
 const FUSEAU = 'Europe/Paris';
+const ID_TABLEUR = '';                      // laisser vide si le script est ouvert depuis le tableur (Extensions › Apps Script)
 
 /* ---------- Ne rien modifier en dessous (sauf si tu sais ce que tu fais) ---------- */
 
@@ -74,7 +76,7 @@ function configPublique_() {
 /* ---------- Accès au tableur ---------- */
 
 function onglet_(nom, colonnes) {
-  const classeur = SpreadsheetApp.getActiveSpreadsheet();
+  const classeur = ID_TABLEUR ? SpreadsheetApp.openById(ID_TABLEUR) : SpreadsheetApp.getActiveSpreadsheet();
   let feuille = classeur.getSheetByName(nom);
   if (!feuille) {
     feuille = classeur.insertSheet(nom);
@@ -128,6 +130,16 @@ function debutSeance_(s) {
   return Utilities.parseDate(s.date + ' ' + s.heure, FUSEAU, 'yyyy-MM-dd HH:mm');
 }
 
+// Dimanche précédant la semaine de la séance, à OUVERTURE_DIMANCHE_HEURE
+function ouverture_(s) {
+  if (OUVERTURE_DIMANCHE_HEURE < 0) return new Date(0);
+  const midi = Utilities.parseDate(s.date + ' 12:00', FUSEAU, 'yyyy-MM-dd HH:mm');
+  const jourSemaine = Number(Utilities.formatDate(midi, FUSEAU, 'u')); // 1 = lundi … 7 = dimanche
+  const dimanche = new Date(midi.getTime() - jourSemaine * 86400000);
+  const h = ('0' + OUVERTURE_DIMANCHE_HEURE).slice(-2) + ':00';
+  return Utilities.parseDate(Utilities.formatDate(dimanche, FUSEAU, 'yyyy-MM-dd') + ' ' + h, FUSEAU, 'yyyy-MM-dd HH:mm');
+}
+
 function nettoyer_(s, max) {
   return String(s || '').replace(/^[=+\-@]+/, '').trim().slice(0, max || 80);
 }
@@ -151,11 +163,18 @@ function seancesPubliques_() {
   const maintenant = new Date();
   return seancesAvecInscrits_(false)
     .filter(x => debutSeance_(x.s) > maintenant)
-    .map(x => ({
-      id: x.s.id, date: x.s.date, heure: x.s.heure, duree: Number(x.s.duree_min) || 0,
-      titre: x.s.titre, lieu: x.s.lieu, places: Number(x.s.places) || 0,
-      restantes: Math.max(0, (Number(x.s.places) || 0) - x.inscrits.length)
-    }));
+    // On montre la semaine ouverte, plus celle qui ouvre dans les 7 prochains jours
+    .filter(x => ouverture_(x.s).getTime() - maintenant.getTime() <= 7 * 86400000)
+    .map(x => {
+      const ouv = ouverture_(x.s);
+      return {
+        id: x.s.id, date: x.s.date, heure: x.s.heure, duree: Number(x.s.duree_min) || 0,
+        titre: x.s.titre, lieu: x.s.lieu, places: Number(x.s.places) || 0,
+        restantes: Math.max(0, (Number(x.s.places) || 0) - x.inscrits.length),
+        ouverte: ouv <= maintenant,
+        ouverture: Utilities.formatDate(ouv, FUSEAU, 'yyyy-MM-dd HH:mm')
+      };
+    });
 }
 
 function seancesAdmin_(passees) {
@@ -230,6 +249,9 @@ function reserver_(d, parCoach) {
   const nom = nettoyer_(d.nom, 60);
   if (nom.length < 2) throw new Error('Indique ton prénom et ton nom.');
   if (!parCoach && debutSeance_(s) <= new Date()) throw new Error('Cette séance a déjà commencé.');
+  if (!parCoach && ouverture_(s) > new Date()) {
+    throw new Error('Les réservations pour cette séance ouvrent le dimanche à ' + OUVERTURE_DIMANCHE_HEURE + 'h.');
+  }
   const inscrits = lire_(ONGLET_RESA, COLS_RESA).filter(r => r.seance_id === s.id);
   if (inscrits.some(r => normaliserNom_(r.nom) === normaliserNom_(nom))) {
     throw new Error(nom + ' est déjà inscrit(e) à cette séance.');
@@ -285,5 +307,5 @@ function retirerParticipant_(d) {
 function installer() {
   onglet_(ONGLET_SEANCES, COLS_SEANCES);
   onglet_(ONGLET_RESA, COLS_RESA);
-  SpreadsheetApp.getActiveSpreadsheet().toast('Onglets Seances et Reservations prêts.');
+  Logger.log('Onglets Seances et Reservations prêts.');
 }

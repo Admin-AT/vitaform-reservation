@@ -64,19 +64,23 @@
     function afficherSeances() {
       const zone = document.getElementById('seances');
       if (!seances.length) {
-        zone.innerHTML = '<p class="vide">Aucune séance prévue pour le moment. Reviens bientôt !</p>';
+        zone.innerHTML = '<p class="vide">Aucune séance ouverte pour le moment. Les réservations de la semaine ouvrent le dimanche à 8h.</p>';
         return;
       }
       zone.innerHTML = seances.map(s => {
         const complet = s.restantes <= 0;
-        const classe = complet ? 'complet' : (s.restantes <= 3 ? 'peu' : '');
-        const texte = complet ? 'Complet' : s.restantes + (s.restantes > 1 ? ' places restantes' : ' place restante');
+        const ferme = !s.ouverte;
+        const ouv = ferme ? dateLongue(s.ouverture.slice(0, 10)) + ' à ' + heureFr(s.ouverture.slice(11, 16)) : '';
+        const classe = ferme ? 'peu' : complet ? 'complet' : (s.restantes <= 3 ? 'peu' : '');
+        const texte = ferme ? 'Réservation dès ' + ouv
+          : complet ? 'Complet · ' + s.places + ' / ' + s.places + ' inscrits'
+          : (s.places - s.restantes) + ' / ' + s.places + ' inscrits · ' + s.restantes + (s.restantes > 1 ? ' places restantes' : ' place restante');
         const fin = s.duree ? ' · ' + s.duree + ' min' : '';
         return '<div class="carte seance">' +
           '<div class="quand"><div class="jour">' + esc(dateLongue(s.date)) + ' · ' + esc(heureFr(s.heure)) + '</div>' +
           '<div class="details">' + esc(s.titre) + fin + (s.lieu ? ' · ' + esc(s.lieu) : '') + '</div>' +
           '<div class="places ' + classe + '">' + texte + '</div></div>' +
-          '<button data-id="' + esc(s.id) + '"' + (complet ? ' disabled' : '') + '>' + (complet ? 'Complet' : 'Réserver') + '</button>' +
+          '<button data-id="' + esc(s.id) + '"' + (complet || ferme ? ' disabled' : '') + '>' + (ferme ? 'Bientôt' : complet ? 'Complet' : 'Réserver') + '</button>' +
           '</div>';
       }).join('');
       zone.querySelectorAll('button[data-id]').forEach(b => b.onclick = () => ouvrir(b.dataset.id));
