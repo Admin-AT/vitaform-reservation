@@ -2,11 +2,11 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="robots" content="noindex">
   <title>Vitaform · Espace coach</title>
   <meta name="theme-color" content="#24132f">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <header>
@@ -65,8 +65,8 @@
     </div>
   </main>
 
-  <script src="config.js?v=4"></script>
-  <script src="api.js?v=4"></script>
+  <script src="config.js?v=5"></script>
+  <script src="api.js?v=5"></script>
   <script>
     let code = sessionStorage.getItem('vitaform-code') || '';
     let tout = [];
@@ -127,6 +127,10 @@
     function changerSemaine(sens) {
       decalage += sens;
       afficherSemaine();
+      const zone = document.getElementById('vue-semaine');
+      zone.classList.remove('glisse-gauche', 'glisse-droite');
+      void zone.offsetWidth;
+      zone.classList.add(sens > 0 ? 'glisse-gauche' : 'glisse-droite');
     }
 
     function voirSeance(id) {
@@ -152,6 +156,8 @@
     }
     document.getElementById('onglet-semaine').onclick = () => choisirVue('semaine');
     document.getElementById('onglet-liste').onclick = () => choisirVue('liste');
+    glisserHorizontal(document.getElementById('vue-semaine'), () => changerSemaine(1), () => changerSemaine(-1));
+    tirerPourActualiser(() => code ? charger() : null);
 
     async function charger() {
       const zone = document.getElementById('seances');
@@ -211,25 +217,32 @@
       zone.querySelectorAll('[data-basculer]').forEach(el => el.onclick = () => {
         const id = el.dataset.basculer;
         ouvertes.has(id) ? ouvertes.delete(id) : ouvertes.add(id);
+        vibrer(6);
         afficher();
+        const bloc = zone.querySelector('[data-seance="' + id + '"] > div:last-child');
+        if (bloc && ouvertes.has(id)) bloc.classList.add('deplie');
       });
       zone.querySelectorAll('[data-retirer]').forEach(b => b.onclick = () =>
-        action('Retirer ' + b.dataset.nom + ' de la séance ?', { action: 'retirerParticipant', reservationId: b.dataset.retirer }, b.dataset.nom + ' retiré(e).'));
-      zone.querySelectorAll('[data-annuler]').forEach(b => b.onclick = () => {
-        const motif = prompt('Pourquoi la séance est annulée ? (les participants verront ce motif)', 'Jour férié');
-        if (motif !== null) action(null, { action: 'annulerSeance', id: b.dataset.annuler, motif: motif.trim() || 'Séance annulée' }, 'Séance annulée. Les inscrits restent notés.');
+        action({ titre: 'Retirer ' + b.dataset.nom + ' ?', texte: 'Sa place sera libérée.', ok: 'Retirer', danger: true },
+          { action: 'retirerParticipant', reservationId: b.dataset.retirer }, b.dataset.nom + ' retiré(e).'));
+      zone.querySelectorAll('[data-annuler]').forEach(b => b.onclick = async () => {
+        const motif = await demander({ titre: 'Annuler la séance', texte: 'Les participants verront ce motif. Les inscrits restent notés.',
+          champ: { label: 'Motif', valeur: 'Jour férié' }, ok: 'Annuler la séance', danger: true });
+        if (motif !== null) action(null, { action: 'annulerSeance', id: b.dataset.annuler, motif: motif || 'Séance annulée' }, 'Séance annulée. Les inscrits restent notés.');
       });
       zone.querySelectorAll('[data-retablir]').forEach(b => b.onclick = () =>
-        action('Rétablir cette séance ? Les réservations seront de nouveau possibles.', { action: 'annulerSeance', id: b.dataset.retablir, retablir: true }, 'Séance rétablie.'));
+        action({ titre: 'Rétablir la séance ?', texte: 'Les réservations seront de nouveau possibles.', ok: 'Rétablir' },
+          { action: 'annulerSeance', id: b.dataset.retablir, retablir: true }, 'Séance rétablie.'));
       zone.querySelectorAll('[data-supprimer]').forEach(b => b.onclick = () =>
-        action('Supprimer définitivement cette séance et toutes ses réservations ? (Pour un jour férié, utilise plutôt « Annuler la séance ».)', { action: 'supprimerSeance', id: b.dataset.supprimer }, 'Séance supprimée.'));
-      zone.querySelectorAll('[data-ajouter]').forEach(b => b.onclick = () => {
-        const nom = prompt('Prénom et nom de la personne à inscrire :');
-        if (nom && nom.trim()) action(null, { action: 'ajouterParticipant', seanceId: b.dataset.ajouter, nom: nom.trim() }, nom.trim() + ' ajouté(e).');
+        action({ titre: 'Supprimer la séance ?', texte: 'La séance et toutes ses réservations seront effacées. Pour un jour férié, utilise plutôt « Annuler la séance ».', ok: 'Supprimer', danger: true },
+          { action: 'supprimerSeance', id: b.dataset.supprimer }, 'Séance supprimée.'));
+      zone.querySelectorAll('[data-ajouter]').forEach(b => b.onclick = async () => {
+        const nom = await demander({ titre: 'Ajouter quelqu\'un', champ: { label: 'Prénom et nom' }, ok: 'Ajouter' });
+        if (nom) action(null, { action: 'ajouterParticipant', seanceId: b.dataset.ajouter, nom: nom }, nom + ' ajouté(e).');
       });
-      zone.querySelectorAll('[data-places]').forEach(b => b.onclick = () => {
+      zone.querySelectorAll('[data-places]').forEach(b => b.onclick = async () => {
         const s = seances.find(x => x.id === b.dataset.places);
-        const p = prompt('Nombre de places pour cette séance :', s.places);
+        const p = await demander({ titre: 'Nombre de places', champ: { label: 'Places pour cette séance', valeur: s.places, type: 'number' }, ok: 'Enregistrer' });
         if (p && parseInt(p, 10) > 0) action(null, { action: 'modifierSeance', id: s.id, places: parseInt(p, 10) }, 'Places mises à jour.');
       });
       zone.querySelectorAll('[data-copier]').forEach(b => b.onclick = async () => {
@@ -237,14 +250,15 @@
         const texte = s.titre + ' · ' + dateLongue(s.date) + ' ' + heureFr(s.heure) + ' (' + s.inscrits.length + '/' + s.places + ')\n' +
           s.inscrits.map((r, i) => (i + 1) + '. ' + r.nom + (r.telephone ? ' · ' + r.telephone : '')).join('\n');
         try { await navigator.clipboard.writeText(texte); toast('Liste copiée.'); }
-        catch (e) { prompt('Copie la liste :', texte); }
+        catch (e) { toast('Copie impossible sur ce téléphone.', true); }
       });
     }
 
     async function action(confirmation, donnees, message) {
-      if (confirmation && !confirm(confirmation)) return;
+      if (confirmation && !(await demander(confirmation))) return;
       try {
         await api(Object.assign({ code }, donnees));
+        vibrer(12);
         toast(message);
         charger();
       } catch (e) { toast(e.message, true); }

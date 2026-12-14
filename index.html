@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Vitaform · Réserver ma place</title>
   <meta name="theme-color" content="#24132f">
   <link rel="manifest" href="manifest.json">
@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Vitaform">
   <link rel="preconnect" href="https://script.google.com">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <header>
@@ -40,6 +40,7 @@
 
   <div class="voile" id="voile">
     <form class="fenetre" id="form-resa">
+      <div class="poignee"></div>
       <h3>Réserver ma place</h3>
       <p class="note" id="resa-seance"></p>
       <label for="nom">Prénom et nom</label>
@@ -57,8 +58,8 @@
     </form>
   </div>
 
-  <script src="config.js?v=4"></script>
-  <script src="api.js?v=4"></script>
+  <script src="config.js?v=5"></script>
+  <script src="api.js?v=5"></script>
   <script>
     const CLE = 'vitaform-reservations';
     let seances = [];
@@ -143,8 +144,10 @@
         '<label class="case choix"><input type="checkbox" value="' + esc(s.id) + '"> ' +
         '<span><span class="jour">' + esc(dateLongue(s.date)) + '</span> · ' + esc(heureFr(s.heure)) + '</span></label>').join('');
       majBouton();
-      document.getElementById('voile').classList.add('ouvert');
-      setTimeout(() => document.getElementById('nom').focus(), 50);
+      vibrer(8);
+      ouvrirFeuille(document.getElementById('voile'));
+      // Le clavier ne s'ouvre que s'il faut écrire son nom
+      if (!document.getElementById('nom').value) setTimeout(() => document.getElementById('nom').focus(), 350);
     }
 
     const cochees = () => [...document.querySelectorAll('#autres input:checked')].map(c => c.value);
@@ -154,9 +157,9 @@
     }
     document.getElementById('autres').onchange = majBouton;
 
-    function fermer() { document.getElementById('voile').classList.remove('ouvert'); }
+    function fermer() { document.activeElement && document.activeElement.blur(); fermerFeuille(document.getElementById('voile')); }
     document.getElementById('fermer').onclick = fermer;
-    document.getElementById('voile').onclick = e => { if (e.target.id === 'voile') fermer(); };
+    glisserPourFermer(document.getElementById('voile'), fermer);
 
     document.getElementById('form-resa').onsubmit = async e => {
       e.preventDefault();
@@ -174,6 +177,7 @@
         sauverCodes(mesCodes().concat(reussies.map(r => r.code)));
         if (!reussies.length) throw new Error(ratees[0].erreur);
         fermer();
+        vibrer(ratees.length ? [20, 60, 20] : 15);
         const quand = s => { const x = seances.find(y => y.id === s.seanceId); return x ? dateLongue(x.date) : ''; };
         toast(ratees.length
           ? reussies.length + ' réservée(s). Pas de place pour ' + ratees.map(quand).join(', ') + '.'
@@ -213,7 +217,8 @@
     }
 
     async function annuler(code, bouton) {
-      if (!confirm('Annuler cette réservation et libérer ta place ?')) return;
+      const ok = await demander({ titre: 'Annuler ma place ?', texte: 'Ta place sera libérée pour quelqu\'un d\'autre.', ok: 'Oui, annuler', danger: true });
+      if (!ok) return;
       bouton.disabled = true;
       try {
         await api({ action: 'annuler', code });
@@ -227,6 +232,7 @@
     }
 
     charger();
+    tirerPourActualiser(charger);
 
     // Appli sur l'écran d'accueil
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
