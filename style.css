@@ -1,0 +1,136 @@
+:root {
+  --fond: #f6f7f4;
+  --carte: #ffffff;
+  --texte: #1d2320;
+  --doux: #66706b;
+  --vert: #2f7d5b;
+  --vert-fonce: #23614a;
+  --vert-clair: #e5f2ec;
+  --rouge: #b6403a;
+  --orange: #c27a1a;
+  --bord: #e2e5e1;
+  --rayon: 14px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--fond);
+  color: var(--texte);
+  line-height: 1.45;
+}
+
+header {
+  background: var(--vert);
+  color: #fff;
+  padding: 28px 20px 24px;
+  text-align: center;
+}
+header h1 { margin: 0; font-size: 1.8rem; letter-spacing: .02em; }
+header p { margin: 6px 0 0; opacity: .9; }
+
+main { max-width: 680px; margin: 0 auto; padding: 20px 16px 60px; }
+
+h2 { font-size: 1.15rem; margin: 28px 0 12px; }
+
+.carte {
+  background: var(--carte);
+  border: 1px solid var(--bord);
+  border-radius: var(--rayon);
+  padding: 16px;
+  margin-bottom: 12px;
+}
+
+.seance { display: flex; gap: 14px; align-items: center; }
+.seance .quand { flex: 1; }
+.seance .jour { font-weight: 600; text-transform: capitalize; }
+.seance .details { color: var(--doux); font-size: .92rem; }
+.places { font-size: .85rem; font-weight: 600; color: var(--vert); }
+.places.peu { color: var(--orange); }
+.places.complet { color: var(--rouge); }
+
+button, .bouton {
+  font: inherit;
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 16px;
+  background: var(--vert);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:hover { background: var(--vert-fonce); }
+button:disabled { background: #b9c2bd; cursor: not-allowed; }
+button.secondaire { background: var(--vert-clair); color: var(--vert-fonce); }
+button.danger { background: transparent; color: var(--rouge); padding: 6px 10px; }
+button.danger:hover { background: #f8e6e4; }
+button.petit { padding: 6px 12px; font-size: .88rem; }
+
+label { display: block; font-size: .9rem; font-weight: 600; margin: 12px 0 4px; }
+input, select {
+  font: inherit;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--bord);
+  border-radius: 10px;
+  background: #fff;
+}
+input:focus { outline: 2px solid var(--vert); border-color: transparent; }
+
+.ligne { display: flex; gap: 10px; }
+.ligne > * { flex: 1; }
+
+.vide, .chargement { color: var(--doux); text-align: center; padding: 24px 0; }
+.note { color: var(--doux); font-size: .88rem; }
+
+/* Fenêtre de réservation */
+.voile {
+  position: fixed; inset: 0;
+  background: rgba(20, 30, 25, .45);
+  display: none; align-items: flex-end; justify-content: center;
+  z-index: 10;
+}
+.voile.ouvert { display: flex; }
+.fenetre {
+  background: #fff;
+  width: 100%; max-width: 480px;
+  border-radius: 18px 18px 0 0;
+  padding: 22px 20px 28px;
+}
+@media (min-width: 600px) {
+  .voile { align-items: center; }
+  .fenetre { border-radius: 18px; }
+}
+.fenetre h3 { margin: 0 0 4px; }
+.fenetre .actions { display: flex; gap: 10px; margin-top: 18px; }
+.fenetre .actions button { flex: 1; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 20px;
+  transform: translate(-50%, 30px);
+  background: var(--texte); color: #fff;
+  padding: 12px 18px; border-radius: 10px;
+  opacity: 0; transition: .25s; z-index: 20;
+  max-width: 90vw; text-align: center;
+}
+.toast.visible { opacity: 1; transform: translate(-50%, 0); }
+.toast.erreur { background: var(--rouge); }
+
+/* Admin */
+.entete-seance { display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer; }
+.compteur { font-weight: 700; color: var(--vert); white-space: nowrap; }
+.compteur.complet { color: var(--rouge); }
+.liste-inscrits { margin: 12px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--bord); }
+.liste-inscrits li { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--bord); }
+.liste-inscrits .tel { color: var(--doux); font-size: .88rem; margin-left: 6px; }
+.outils { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.cache { display: none !important; }
+.barre { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+@media print {
+  header, .outils, .no-print, button { display: none !important; }
+  .carte { break-inside: avoid; }
+}

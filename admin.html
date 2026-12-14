@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Vitaform · Espace coach</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Vitaform</h1>
+    <p>Espace coach</p>
+  </header>
+
+  <main>
+    <!-- Connexion -->
+    <form class="carte" id="form-code">
+      <label for="code">Code coach</label>
+      <input id="code" type="password" autocomplete="current-password" required>
+      <div class="outils"><button type="submit">Entrer</button></div>
+    </form>
+
+    <div id="espace" class="cache">
+      <div class="barre no-print">
+        <h2>Séances</h2>
+        <div class="outils" style="margin:0">
+          <label style="margin:0;font-weight:400"><input type="checkbox" id="voir-passees" style="width:auto"> voir les séances passées</label>
+          <button class="secondaire petit" id="rafraichir">Actualiser</button>
+          <button class="secondaire petit" id="deconnexion">Quitter</button>
+        </div>
+      </div>
+      <div id="seances"></div>
+
+      <h2 class="no-print">Ajouter une séance</h2>
+      <form class="carte no-print" id="form-seance">
+        <div class="ligne">
+          <div><label for="s-date">Date</label><input id="s-date" type="date" required></div>
+          <div><label for="s-heure">Heure</label><input id="s-heure" type="time" required></div>
+        </div>
+        <div class="ligne">
+          <div><label for="s-duree">Durée (min)</label><input id="s-duree" type="number" min="10" max="300" value="60"></div>
+          <div><label for="s-places">Places</label><input id="s-places" type="number" min="1" max="500" required></div>
+        </div>
+        <label for="s-titre">Nom du cours</label>
+        <input id="s-titre" value="Vitaform" maxlength="60">
+        <label for="s-lieu">Lieu <span class="note">(facultatif)</span></label>
+        <input id="s-lieu" maxlength="80">
+        <label for="s-semaines">Répéter chaque semaine</label>
+        <select id="s-semaines">
+          <option value="1">Non, une seule séance</option>
+          <option value="4">Pendant 4 semaines</option>
+          <option value="8">Pendant 8 semaines</option>
+          <option value="12">Pendant 12 semaines</option>
+          <option value="26">Pendant 6 mois</option>
+        </select>
+        <div class="outils"><button type="submit" id="creer">Créer</button></div>
+      </form>
+    </div>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="api.js"></script>
+  <script>
+    let code = sessionStorage.getItem('vitaform-code') || '';
+    let seances = [];
+    const ouvertes = new Set();
+
+    async function charger() {
+      const zone = document.getElementById('seances');
+      try {
+        const rep = await api({ action: 'admin', code, passees: document.getElementById('voir-passees').checked });
+        seances = rep.seances;
+        document.getElementById('form-code').classList.add('cache');
+        document.getElementById('espace').classList.remove('cache');
+        const places = document.getElementById('s-places');
+        if (!places.value) places.value = rep.config.placesParDefaut;
+        afficher();
+      } catch (e) {
+        if (/code admin/i.test(e.message)) {
+          sessionStorage.removeItem('vitaform-code');
+          document.getElementById('form-code').classList.remove('cache');
+          document.getElementById('espace').classList.add('cache');
+        }
+        toast(e.message, true);
+      }
+    }
+
+    function afficher() {
+      const zone = document.getElementById('seances');
+      if (!seances.length) { zone.innerHTML = '<p class="vide">Aucune séance. Ajoute-en une juste en dessous.</p>'; return; }
+      zone.innerHTML = seances.map(s => {
+        const n = s.inscrits.length;
+        const ouvert = ouvertes.has(s.id);
+        const inscrits = n
+          ? '<ul class="liste-inscrits">' + s.inscrits.map((r, i) =>
+              '<li><span>' + (i + 1) + '. ' + esc(r.nom) + (r.telephone ? '<span class="tel">' + esc(r.telephone) + '</span>' : '') + '</span>' +
+              '<button class="danger petit" data-retirer="' + esc(r.id) + '" data-nom="' + esc(r.nom) + '">Retirer</button></li>').join('') + '</ul>'
+          : '<p class="note">Personne d\'inscrit pour l\'instant.</p>';
+        return '<div class="carte" data-seance="' + esc(s.id) + '">' +
+          '<div class="entete-seance" data-basculer="' + esc(s.id) + '"><div>' +
+          '<div class="jour" style="font-weight:600;text-transform:capitalize">' + esc(dateLongue(s.date)) + ' · ' + esc(heureFr(s.heure)) + '</div>' +
+          '<div class="note">' + esc(s.titre) + (s.lieu ? ' · ' + esc(s.lieu) : '') + '</div></div>' +
+          '<div class="compteur' + (n >= s.places ? ' complet' : '') + '">' + n + ' / ' + s.places + '</div></div>' +
+          '<div class="' + (ouvert ? '' : 'cache') + '">' + inscrits +
+          '<div class="outils no-print">' +
+            '<button class="secondaire petit" data-ajouter="' + esc(s.id) + '">+ Ajouter quelqu\'un</button>' +
+            '<button class="secondaire petit" data-places="' + esc(s.id) + '">Changer les places</button>' +
+            '<button class="secondaire petit" data-copier="' + esc(s.id) + '">Copier la liste</button>' +
+            '<button class="danger petit" data-supprimer="' + esc(s.id) + '">Supprimer la séance</button>' +
+          '</div></div></div>';
+      }).join('');
+
+      zone.querySelectorAll('[data-basculer]').forEach(el => el.onclick = () => {
+        const id = el.dataset.basculer;
+        ouvertes.has(id) ? ouvertes.delete(id) : ouvertes.add(id);
+        afficher();
+      });
+      zone.querySelectorAll('[data-retirer]').forEach(b => b.onclick = () =>
+        action('Retirer ' + b.dataset.nom + ' de la séance ?', { action: 'retirerParticipant', reservationId: b.dataset.retirer }, b.dataset.nom + ' retiré(e).'));
+      zone.querySelectorAll('[data-supprimer]').forEach(b => b.onclick = () =>
+        action('Supprimer cette séance et toutes ses réservations ?', { action: 'supprimerSeance', id: b.dataset.supprimer }, 'Séance supprimée.'));
+      zone.querySelectorAll('[data-ajouter]').forEach(b => b.onclick = () => {
+        const nom = prompt('Prénom et nom de la personne à inscrire :');
+        if (nom && nom.trim()) action(null, { action: 'ajouterParticipant', seanceId: b.dataset.ajouter, nom: nom.trim() }, nom.trim() + ' ajouté(e).');
+      });
+      zone.querySelectorAll('[data-places]').forEach(b => b.onclick = () => {
+        const s = seances.find(x => x.id === b.dataset.places);
+        const p = prompt('Nombre de places pour cette séance :', s.places);
+        if (p && parseInt(p, 10) > 0) action(null, { action: 'modifierSeance', id: s.id, places: parseInt(p, 10) }, 'Places mises à jour.');
+      });
+      zone.querySelectorAll('[data-copier]').forEach(b => b.onclick = async () => {
+        const s = seances.find(x => x.id === b.dataset.copier);
+        const texte = s.titre + ' · ' + dateLongue(s.date) + ' ' + heureFr(s.heure) + ' (' + s.inscrits.length + '/' + s.places + ')\n' +
+          s.inscrits.map((r, i) => (i + 1) + '. ' + r.nom + (r.telephone ? ' · ' + r.telephone : '')).join('\n');
+        try { await navigator.clipboard.writeText(texte); toast('Liste copiée.'); }
+        catch (e) { prompt('Copie la liste :', texte); }
+      });
+    }
+
+    async function action(confirmation, donnees, message) {
+      if (confirmation && !confirm(confirmation)) return;
+      try {
+        await api(Object.assign({ code }, donnees));
+        toast(message);
+        charger();
+      } catch (e) { toast(e.message, true); }
+    }
+
+    document.getElementById('form-code').onsubmit = e => {
+      e.preventDefault();
+      code = document.getElementById('code').value;
+      sessionStorage.setItem('vitaform-code', code);
+      charger();
+    };
+    document.getElementById('deconnexion').onclick = () => {
+      sessionStorage.removeItem('vitaform-code');
+      location.reload();
+    };
+    document.getElementById('rafraichir').onclick = charger;
+    document.getElementById('voir-passees').onchange = charger;
+
+    document.getElementById('form-seance').onsubmit = async e => {
+      e.preventDefault();
+      const bouton = document.getElementById('creer');
+      bouton.disabled = true;
+      try {
+        const rep = await api({
+          action: 'creerSeance', code,
+          date: document.getElementById('s-date').value,
+          heure: document.getElementById('s-heure').value,
+          duree: document.getElementById('s-duree').value,
+          places: document.getElementById('s-places').value,
+          titre: document.getElementById('s-titre').value,
+          lieu: document.getElementById('s-lieu').value,
+          semaines: document.getElementById('s-semaines').value
+        });
+        toast(rep.creees > 1 ? rep.creees + ' séances créées.' : 'Séance créée.');
+        document.getElementById('s-date').value = '';
+        charger();
+      } catch (err) { toast(err.message, true); }
+      bouton.disabled = false;
+    };
+
+    if (code) charger();
+  </script>
+</body>
+</html>

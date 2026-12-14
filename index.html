@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vitaform · Réserver ma place</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Vitaform</h1>
+    <p>Réserve ta place pour la prochaine séance</p>
+  </header>
+
+  <main>
+    <section id="bloc-mes-resas" class="cache">
+      <h2>Mes réservations</h2>
+      <div id="mes-resas"></div>
+    </section>
+
+    <h2>Séances à venir</h2>
+    <div id="seances"><p class="chargement">Chargement des séances…</p></div>
+  </main>
+
+  <div class="voile" id="voile">
+    <form class="fenetre" id="form-resa">
+      <h3>Réserver ma place</h3>
+      <p class="note" id="resa-seance"></p>
+      <label for="nom">Prénom et nom</label>
+      <input id="nom" name="nom" autocomplete="name" required minlength="2" maxlength="60">
+      <label for="telephone">Téléphone <span class="note">(facultatif, pour être prévenu)</span></label>
+      <input id="telephone" name="telephone" type="tel" autocomplete="tel" maxlength="20">
+      <div class="actions">
+        <button type="button" class="secondaire" id="fermer">Retour</button>
+        <button type="submit" id="valider">Je réserve</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="api.js"></script>
+  <script>
+    const CLE = 'vitaform-reservations';
+    let seances = [];
+    let config = {};
+    let seanceChoisie = null;
+
+    const mesCodes = () => JSON.parse(localStorage.getItem(CLE) || '[]');
+    const sauverCodes = c => localStorage.setItem(CLE, JSON.stringify(c));
+
+    async function charger() {
+      try {
+        const rep = await api({ action: 'seances' });
+        seances = rep.seances;
+        config = rep.config;
+        afficherSeances();
+      } catch (e) {
+        document.getElementById('seances').innerHTML = '<p class="vide">' + esc(e.message) + '</p>';
+      }
+      chargerMesResas();
+    }
+
+    function afficherSeances() {
+      const zone = document.getElementById('seances');
+      if (!seances.length) {
+        zone.innerHTML = '<p class="vide">Aucune séance prévue pour le moment. Reviens bientôt !</p>';
+        return;
+      }
+      zone.innerHTML = seances.map(s => {
+        const complet = s.restantes <= 0;
+        const classe = complet ? 'complet' : (s.restantes <= 3 ? 'peu' : '');
+        const texte = complet ? 'Complet' : s.restantes + (s.restantes > 1 ? ' places restantes' : ' place restante');
+        const fin = s.duree ? ' · ' + s.duree + ' min' : '';
+        return '<div class="carte seance">' +
+          '<div class="quand"><div class="jour">' + esc(dateLongue(s.date)) + ' · ' + esc(heureFr(s.heure)) + '</div>' +
+          '<div class="details">' + esc(s.titre) + fin + (s.lieu ? ' · ' + esc(s.lieu) : '') + '</div>' +
+          '<div class="places ' + classe + '">' + texte + '</div></div>' +
+          '<button data-id="' + esc(s.id) + '"' + (complet ? ' disabled' : '') + '>' + (complet ? 'Complet' : 'Réserver') + '</button>' +
+          '</div>';
+      }).join('');
+      zone.querySelectorAll('button[data-id]').forEach(b => b.onclick = () => ouvrir(b.dataset.id));
+    }
+
+    function ouvrir(id) {
+      seanceChoisie = seances.find(s => s.id === id);
+      document.getElementById('resa-seance').textContent =
+        dateLongue(seanceChoisie.date) + ' à ' + heureFr(seanceChoisie.heure) + ' · ' + seanceChoisie.titre;
+      document.getElementById('nom').value = localStorage.getItem('vitaform-nom') || '';
+      document.getElementById('telephone').value = localStorage.getItem('vitaform-tel') || '';
+      document.getElementById('voile').classList.add('ouvert');
+      setTimeout(() => document.getElementById('nom').focus(), 50);
+    }
+
+    function fermer() { document.getElementById('voile').classList.remove('ouvert'); }
+    document.getElementById('fermer').onclick = fermer;
+    document.getElementById('voile').onclick = e => { if (e.target.id === 'voile') fermer(); };
+
+    document.getElementById('form-resa').onsubmit = async e => {
+      e.preventDefault();
+      const bouton = document.getElementById('valider');
+      const nom = document.getElementById('nom').value.trim();
+      const telephone = document.getElementById('telephone').value.trim();
+      bouton.disabled = true; bouton.textContent = 'Un instant…';
+      try {
+        const rep = await api({ action: 'reserver', seanceId: seanceChoisie.id, nom, telephone });
+        localStorage.setItem('vitaform-nom', nom);
+        localStorage.setItem('vitaform-tel', telephone);
+        sauverCodes(mesCodes().concat(rep.code));
+        fermer();
+        toast('C\'est réservé ! À ' + dateLongue(seanceChoisie.date) + ' 💪');
+        charger();
+      } catch (err) {
+        toast(err.message, true);
+        charger();
+      } finally {
+        bouton.disabled = false; bouton.textContent = 'Je réserve';
+      }
+    };
+
+    async function chargerMesResas() {
+      const codes = mesCodes();
+      const bloc = document.getElementById('bloc-mes-resas');
+      if (!codes.length) { bloc.classList.add('cache'); return; }
+      try {
+        const rep = await api({ action: 'mesReservations', codes });
+        const actives = rep.reservations.filter(r => !r.passee);
+        // On oublie les réservations passées ou supprimées
+        sauverCodes(actives.map(r => r.code));
+        if (!actives.length) { bloc.classList.add('cache'); return; }
+        bloc.classList.remove('cache');
+        document.getElementById('mes-resas').innerHTML = actives.map(r =>
+          '<div class="carte seance"><div class="quand">' +
+          '<div class="jour">' + esc(dateLongue(r.date)) + ' · ' + esc(heureFr(r.heure)) + '</div>' +
+          '<div class="details">' + esc(r.titre) + ' · ' + esc(r.nom) + '</div></div>' +
+          (r.annulable
+            ? '<button class="danger" data-code="' + esc(r.code) + '">Annuler</button>'
+            : '<span class="note">Inscrit ✓</span>') +
+          '</div>').join('') +
+          (config.annulationAutorisee
+            ? '<p class="note">Tu peux annuler jusqu\'à ' + config.annulationHeuresAvant + ' h avant la séance. Après, préviens le coach.</p>'
+            : '<p class="note">Pour annuler, préviens le coach.</p>');
+        document.querySelectorAll('button[data-code]').forEach(b => b.onclick = () => annuler(b.dataset.code, b));
+      } catch (e) { /* pas grave, on n'affiche rien */ }
+    }
+
+    async function annuler(code, bouton) {
+      if (!confirm('Annuler cette réservation et libérer ta place ?')) return;
+      bouton.disabled = true;
+      try {
+        await api({ action: 'annuler', code });
+        sauverCodes(mesCodes().filter(c => c !== code));
+        toast('Réservation annulée.');
+        charger();
+      } catch (e) {
+        toast(e.message, true);
+        bouton.disabled = false;
+      }
+    }
+
+    charger();
+  </script>
+</body>
+</html>
