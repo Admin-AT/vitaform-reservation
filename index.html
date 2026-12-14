@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Vitaform · Réserver ma place</title>
   <meta name="theme-color" content="#24132f">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
   <header>
@@ -38,8 +38,8 @@
     </form>
   </div>
 
-  <script src="config.js"></script>
-  <script src="api.js"></script>
+  <script src="config.js?v=3"></script>
+  <script src="api.js?v=3"></script>
   <script>
     const CLE = 'vitaform-reservations';
     let seances = [];
@@ -49,11 +49,21 @@
     const mesCodes = () => JSON.parse(localStorage.getItem(CLE) || '[]');
     const sauverCodes = c => localStorage.setItem(CLE, JSON.stringify(c));
 
+    // Affichage immédiat de la dernière liste connue, puis mise à jour (le serveur Google met 2 à 3 s à répondre)
+    try {
+      const cache = JSON.parse(localStorage.getItem('vitaform-cache') || 'null');
+      if (cache && Date.now() - cache.t < 7 * 86400000) {
+        seances = cache.seances; config = cache.config;
+        afficherSeances();
+      }
+    } catch (e) {}
+
     async function charger() {
       try {
         const rep = await api({ action: 'seances' });
         seances = rep.seances;
         config = rep.config;
+        localStorage.setItem('vitaform-cache', JSON.stringify({ t: Date.now(), seances, config }));
         afficherSeances();
       } catch (e) {
         document.getElementById('seances').innerHTML = '<p class="vide">' + esc(e.message) + '</p>';

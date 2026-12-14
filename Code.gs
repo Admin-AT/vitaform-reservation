@@ -75,8 +75,13 @@ function configPublique_() {
 
 /* ---------- Accès au tableur ---------- */
 
+let CLASSEUR_ = null;
+const FEUILLES_ = {};
+
 function onglet_(nom, colonnes) {
-  const classeur = ID_TABLEUR ? SpreadsheetApp.openById(ID_TABLEUR) : SpreadsheetApp.getActiveSpreadsheet();
+  if (FEUILLES_[nom]) return FEUILLES_[nom];
+  if (!CLASSEUR_) CLASSEUR_ = ID_TABLEUR ? SpreadsheetApp.openById(ID_TABLEUR) : SpreadsheetApp.getActiveSpreadsheet();
+  const classeur = CLASSEUR_;
   let feuille = classeur.getSheetByName(nom);
   if (!feuille) {
     feuille = classeur.insertSheet(nom);
@@ -85,6 +90,7 @@ function onglet_(nom, colonnes) {
     // Tout en texte brut pour que Google Sheets ne transforme pas les dates et heures
     feuille.getRange(1, 1, feuille.getMaxRows(), colonnes.length).setNumberFormat('@');
   }
+  FEUILLES_[nom] = feuille;
   return feuille;
 }
 
@@ -110,11 +116,13 @@ function texte_(v, colonne) {
   return String(v);
 }
 
-function ajouter_(nom, colonnes, obj) {
+function ajouter_(nom, colonnes, objets) {
+  const liste = Array.isArray(objets) ? objets : [objets];
+  if (!liste.length) return;
   const feuille = onglet_(nom, colonnes);
   const ligne = feuille.getLastRow() + 1;
-  feuille.getRange(ligne, 1, 1, colonnes.length).setNumberFormat('@')
-    .setValues([colonnes.map(c => obj[c] === undefined ? '' : String(obj[c]))]);
+  feuille.getRange(ligne, 1, liste.length, colonnes.length).setNumberFormat('@')
+    .setValues(liste.map(obj => colonnes.map(c => obj[c] === undefined ? '' : String(obj[c]))));
 }
 
 function maintenant_() {
@@ -125,19 +133,29 @@ function nouvelId_() {
   return Utilities.getUuid().slice(0, 8);
 }
 
+// Toutes les heures sont comparées en texte "yyyy-MM-dd HH:mm", heure de Paris (rapide et sans piège de fuseau)
+const HEURES_ = {};
+function dansHeures_(heures) {
+  if (!(heures in HEURES_)) HEURES_[heures] = Utilities.formatDate(new Date(Date.now() + heures * 3600000), FUSEAU, 'yyyy-MM-dd HH:mm');
+  return HEURES_[heures];
+}
+
 function debutSeance_(s) {
-  // "yyyy-MM-dd HH:mm" interprété dans le fuseau du script
-  return Utilities.parseDate(s.date + ' ' + s.heure, FUSEAU, 'yyyy-MM-dd HH:mm');
+  return s.date + ' ' + s.heure;
+}
+
+function jourDecale_(dateIso, jours) {
+  const p = dateIso.split('-').map(Number);
+  const d = new Date(Date.UTC(p[0], p[1] - 1, p[2] + jours));
+  return d.toISOString().slice(0, 10);
 }
 
 // Dimanche précédant la semaine de la séance, à OUVERTURE_DIMANCHE_HEURE
 function ouverture_(s) {
-  if (OUVERTURE_DIMANCHE_HEURE < 0) return new Date(0);
-  const midi = Utilities.parseDate(s.date + ' 12:00', FUSEAU, 'yyyy-MM-dd HH:mm');
-  const jourSemaine = Number(Utilities.formatDate(midi, FUSEAU, 'u')); // 1 = lundi … 7 = dimanche
-  const dimanche = new Date(midi.getTime() - jourSemaine * 86400000);
-  const h = ('0' + OUVERTURE_DIMANCHE_HEURE).slice(-2) + ':00';
-  return Utilities.parseDate(Utilities.formatDate(dimanche, FUSEAU, 'yyyy-MM-dd') + ' ' + h, FUSEAU, 'yyyy-MM-dd HH:mm');
+  if (OUVERTURE_DIMANCHE_HEURE < 0) return '0000-00-00 00:00';
+  const p = s.date.split('-').map(Number);
+  const jourSemaine = new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay() || 7; // 1 = lundi … 7 = dimanche
+  return jourDecale_(s.date, -jourSemaine) + ' ' + ('0' + OUVERTURE_DIMANCHE_HEURE).slice(-2) + ':00';
 }
 
 function nettoyer_(s, max) {
@@ -149,7 +167,7 @@ function nettoyer_(s, max) {
 function seancesAvecInscrits_(inclurePassees) {
   const seances = lire_(ONGLET_SEANCES, COLS_SEANCES);
   const resas = lire_(ONGLET_RESA, COLS_RESA);
-  const limite = new Date(Date.now() - 3 * 3600 * 1000);
+  const limite = dansHeures_(-3);
   return seances
     .filter(s => inclurePassees || debutSeance_(s) >= limite)
     .map(s => {
@@ -160,11 +178,12 @@ function seancesAvecInscrits_(inclurePassees) {
 }
 
 function seancesPubliques_() {
-  const maintenant = new Date();
+  const maintenant = dansHeures_(0);
+  const dansUneSemaine = dansHeures_(7 * 24);
   return seancesAvecInscrits_(false)
     .filter(x => debutSeance_(x.s) > maintenant)
     // On montre la semaine ouverte, plus celle qui ouvre dans les 7 prochains jours
-    .filter(x => ouverture_(x.s).getTime() - maintenant.getTime() <= 7 * 86400000)
+    .filter(x => ouverture_(x.s) <= dansUneSemaine)
     .map(x => {
       const ouv = ouverture_(x.s);
       return {
@@ -172,7 +191,7 @@ function seancesPubliques_() {
         titre: x.s.titre, lieu: x.s.lieu, places: Number(x.s.places) || 0,
         restantes: Math.max(0, (Number(x.s.places) || 0) - x.inscrits.length),
         ouverte: ouv <= maintenant,
-        ouverture: Utilities.formatDate(ouv, FUSEAU, 'yyyy-MM-dd HH:mm')
+        ouverture: ouv
       };
     });
 }
@@ -189,12 +208,11 @@ function creerSeance_(d) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) throw new Error('Date invalide.');
   if (!/^\d{2}:\d{2}$/.test(d.heure || '')) throw new Error('Heure invalide.');
   const repetitions = Math.min(Math.max(parseInt(d.semaines, 10) || 1, 1), 52);
-  const base = Utilities.parseDate(d.date + ' 12:00', FUSEAU, 'yyyy-MM-dd HH:mm');
+  const lignes = [];
   for (let i = 0; i < repetitions; i++) {
-    const jour = new Date(base.getTime() + i * 7 * 86400000);
-    ajouter_(ONGLET_SEANCES, COLS_SEANCES, {
+    lignes.push({
       id: nouvelId_(),
-      date: Utilities.formatDate(jour, FUSEAU, 'yyyy-MM-dd'),
+      date: jourDecale_(d.date, i * 7),
       heure: d.heure,
       duree_min: parseInt(d.duree, 10) || 60,
       titre: nettoyer_(d.titre, 60) || 'Vitaform',
@@ -203,6 +221,7 @@ function creerSeance_(d) {
       cree_le: maintenant_()
     });
   }
+  ajouter_(ONGLET_SEANCES, COLS_SEANCES, lignes);
   return { ok: true, creees: repetitions };
 }
 
@@ -248,8 +267,8 @@ function reserver_(d, parCoach) {
   const s = trouverSeance_(d.seanceId);
   const nom = nettoyer_(d.nom, 60);
   if (nom.length < 2) throw new Error('Indique ton prénom et ton nom.');
-  if (!parCoach && debutSeance_(s) <= new Date()) throw new Error('Cette séance a déjà commencé.');
-  if (!parCoach && ouverture_(s) > new Date()) {
+  if (!parCoach && debutSeance_(s) <= dansHeures_(0)) throw new Error('Cette séance a déjà commencé.');
+  if (!parCoach && ouverture_(s) > dansHeures_(0)) {
     throw new Error('Les réservations pour cette séance ouvrent le dimanche à ' + OUVERTURE_DIMANCHE_HEURE + 'h.');
   }
   const inscrits = lire_(ONGLET_RESA, COLS_RESA).filter(r => r.seance_id === s.id);
@@ -277,8 +296,8 @@ function mesReservations_(codes) {
       const s = seances.find(x => x.id === r.seance_id);
       if (!s) return null;
       const debut = debutSeance_(s);
-      const annulable = ANNULATION_AUTORISEE && debut.getTime() - Date.now() > ANNULATION_HEURES_AVANT * 3600 * 1000;
-      return { code: r.code_annulation, nom: r.nom, date: s.date, heure: s.heure, titre: s.titre, lieu: s.lieu, annulable, passee: debut < new Date() };
+      const annulable = ANNULATION_AUTORISEE && debut > dansHeures_(ANNULATION_HEURES_AVANT);
+      return { code: r.code_annulation, nom: r.nom, date: s.date, heure: s.heure, titre: s.titre, lieu: s.lieu, annulable, passee: debut < dansHeures_(0) };
     })
     .filter(Boolean)
     .sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure));
@@ -289,7 +308,7 @@ function annulerParParticipant_(d) {
   const r = lire_(ONGLET_RESA, COLS_RESA).find(x => x.code_annulation === String(d.code || ''));
   if (!r) throw new Error('Réservation introuvable (déjà annulée ?).');
   const s = trouverSeance_(r.seance_id);
-  if (debutSeance_(s).getTime() - Date.now() <= ANNULATION_HEURES_AVANT * 3600 * 1000) {
+  if (debutSeance_(s) <= dansHeures_(ANNULATION_HEURES_AVANT)) {
     throw new Error('Trop tard pour annuler en ligne (moins de ' + ANNULATION_HEURES_AVANT + ' h avant). Préviens le coach.');
   }
   onglet_(ONGLET_RESA, COLS_RESA).deleteRow(r._ligne);
